@@ -11,5 +11,4 @@ def test_health_check_uses_success_envelope() -> None:
     response = client.get("/api/health")
 
     assert response.status_code == 200
-    assert response.json()["data"]["status"] == "ok"
-    assert response.json()["data"]["environment"] == "development"
+    assert response.json() == {"data": {"status": "ok"}}

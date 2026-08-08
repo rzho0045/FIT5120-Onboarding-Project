@@ -28,7 +28,6 @@ class NavigationSession(BaseModel):
     currentStreet: str
     currentStepIndex: int = Field(ge=0)
     updatedAt: datetime
-    status: NavigationStatus = NavigationStatus.ACTIVE
 
 
 class LocationUpdateRequest(BaseModel):
@@ -36,17 +35,6 @@ class LocationUpdateRequest(BaseModel):
     longitude: float = Field(ge=-180, le=180)
     accuracyMetres: float = Field(gt=0)
     recordedAt: datetime
-
-
-class CrowdAlert(BaseModel):
-    """Phase 1 placeholder for the contract's optional crowdAlert."""
-
-    message: str
-    crowdLevel: CrowdLevel
-
-
-class LocationUpdateData(NavigationSession):
-    crowdAlert: Optional[CrowdAlert] = None
 
 
 class AlternativeRouteData(BaseModel):

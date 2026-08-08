@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any, Generic, Optional, TypeVar
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class CrowdLevel(str, Enum):
@@ -72,5 +72,4 @@ class ErrorResponse(BaseModel):
 
 
 class HealthStatus(BaseModel):
-    status: str = Field(examples=["ok"])
-    environment: str
+    status: str = "ok"

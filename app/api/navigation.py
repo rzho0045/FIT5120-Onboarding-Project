@@ -8,7 +8,6 @@ from app.schemas.navigation import (
     AcceptAlternativeRequest,
     AlternativeRouteData,
     EndNavigationData,
-    LocationUpdateData,
     LocationUpdateRequest,
     NavigationSession,
     NavigationStartRequest,
@@ -31,10 +30,10 @@ async def get_navigation(session_id: str) -> SuccessResponse[NavigationSession]:
     return SuccessResponse(data=await _navigation_service.get(session_id))
 
 
-@router.post("/{session_id}/location", response_model=SuccessResponse[LocationUpdateData])
+@router.post("/{session_id}/location", response_model=SuccessResponse[NavigationSession])
 async def update_location(
     session_id: str, payload: LocationUpdateRequest
-) -> SuccessResponse[LocationUpdateData]:
+) -> SuccessResponse[NavigationSession]:
     # Location map matching is intentionally deferred beyond Phase 1.
     _ = payload
     return SuccessResponse(data=await _navigation_service.record_location(session_id))

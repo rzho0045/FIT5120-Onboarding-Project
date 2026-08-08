@@ -22,7 +22,7 @@ def test_navigation_session_endpoints_match_contract_shape() -> None:
     session = _start_session()
     session_id = str(session["id"])
 
-    assert {
+    assert set(session) == {
         "id",
         "selectedRouteId",
         "instruction",
@@ -34,7 +34,7 @@ def test_navigation_session_endpoints_match_contract_shape() -> None:
         "currentStreet",
         "currentStepIndex",
         "updatedAt",
-    }.issubset(session)
+    }
 
     read_response = client.get(f"/api/navigation/{session_id}")
     assert read_response.status_code == 200
@@ -50,7 +50,7 @@ def test_navigation_session_endpoints_match_contract_shape() -> None:
         },
     )
     assert location_response.status_code == 200
-    assert location_response.json()["data"]["crowdAlert"] is None
+    assert set(location_response.json()["data"]) == set(session)
 
     alternative_response = client.get(f"/api/navigation/{session_id}/alternative-route")
     assert alternative_response.status_code == 200

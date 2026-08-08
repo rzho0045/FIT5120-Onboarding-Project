@@ -10,25 +10,19 @@ from app.core.error_handlers import register_error_handlers
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(
-        title=settings.app_name,
-        version="0.1.0",
-        description="Phase 1 API foundation for Sensory Routes.",
-        debug=settings.is_debug,
-    )
+    app = FastAPI(title="Sensory Routes API")
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_credentials=True,
         allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization"],
+        allow_headers=["Content-Type"],
     )
     register_error_handlers(app)
 
-    app.include_router(health.router, prefix=settings.api_prefix)
-    app.include_router(places.router, prefix=settings.api_prefix)
-    app.include_router(routes.router, prefix=settings.api_prefix)
-    app.include_router(navigation.router, prefix=settings.api_prefix)
+    app.include_router(health.router, prefix="/api")
+    app.include_router(places.router, prefix="/api")
+    app.include_router(routes.router, prefix="/api")
+    app.include_router(navigation.router, prefix="/api")
     return app
 
 

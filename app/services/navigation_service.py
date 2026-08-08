@@ -11,7 +11,6 @@ from app.schemas.common import CrowdLevel, NavigationStatus, SensoryLoad
 from app.schemas.navigation import (
     AlternativeRouteData,
     EndNavigationData,
-    LocationUpdateData,
     NavigationSession,
     NavigationStartRequest,
 )
@@ -36,7 +35,6 @@ class NavigationService:
             currentStreet="Flinders Street",
             currentStepIndex=0,
             updatedAt=datetime.now(timezone.utc),
-            status=NavigationStatus.ACTIVE,
         )
         return await self._repository.create(session)
 
@@ -46,12 +44,11 @@ class NavigationService:
             raise NavigationSessionExpiredError(session_id)
         return session
 
-    async def record_location(self, session_id: str) -> LocationUpdateData:
+    async def record_location(self, session_id: str) -> NavigationSession:
         """Refresh a session timestamp only; no map matching happens in Phase 1."""
         session = await self.get(session_id)
         updated = session.model_copy(update={"updatedAt": datetime.now(timezone.utc)})
-        await self._repository.update(updated)
-        return LocationUpdateData(**updated.model_dump(), crowdAlert=None)
+        return await self._repository.update(updated)
 
     async def get_alternative(self, session_id: str) -> AlternativeRouteData:
         session = await self.get(session_id)
@@ -77,8 +74,8 @@ class NavigationService:
     async def end(self, session_id: str) -> EndNavigationData:
         session = await self.get(session_id)
         ended_at = datetime.now(timezone.utc)
-        ended = session.model_copy(
-            update={"status": NavigationStatus.ENDED, "updatedAt": ended_at}
+        return EndNavigationData(
+            id=session.id,
+            status=NavigationStatus.ENDED,
+            endedAt=ended_at,
         )
-        await self._repository.update(ended)
-        return EndNavigationData(id=ended.id, status=ended.status, endedAt=ended_at)
