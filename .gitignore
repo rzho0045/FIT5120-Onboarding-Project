@@ -1,0 +1,14 @@
+# Local Python environments, caches, secrets, and build outputs that must not be committed.
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+.venv-python39-backup/
+venv/
+.env
+.DS_Store
+*.sqlite3
+dist/
+build/
