@@ -89,7 +89,7 @@ async function beginNavigation() {
       </section>
 
       <!-- The full-width map comes before route cards in the single-column flow. -->
-      <SensoryRouteMap :selected-route-id="selectedRouteId" />
+      <SensoryRouteMap :routes="routes" :selected-route-id="selectedRouteId" />
       <section v-if="false" class="route-map" aria-label="Legacy simplified map">
         <div class="map-grid" aria-hidden="true"></div>
         <div class="busy-area" aria-hidden="true"></div>

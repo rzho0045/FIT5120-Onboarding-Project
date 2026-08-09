@@ -6,12 +6,14 @@ import AppHeader from '../components/common/AppHeader.vue'
 import FeedbackToast from '../components/common/FeedbackToast.vue'
 import SensoryRouteMap from '../components/map/SensoryRouteMap.vue'
 import { useNavigationStore } from '../stores/navigation'
+import { useRoutesStore } from '../stores/routes'
 
 // -----------------------------------------------------------------------------
 // Mock navigation session
 // -----------------------------------------------------------------------------
 const router = useRouter()
 const navigationStore = useNavigationStore()
+const routesStore = useRoutesStore()
 const { session: navigation, updatedAtLabel: conditionsUpdatedAt } = storeToRefs(navigationStore)
 const showCrowdAlert = ref(false)
 const showEndDialog = ref(false)
@@ -20,6 +22,10 @@ const zoomLevel = ref(1)
 const feedback = ref('')
 
 const mapTransform = computed(() => ({ transform: `scale(${zoomLevel.value})` }))
+const activeMapRoutes = computed(() => {
+  const selected = routesStore.items.find((route) => route.id === navigation.value?.selectedRouteId)
+  return selected ? [selected] : []
+})
 
 // -----------------------------------------------------------------------------
 // Navigation controls
@@ -34,8 +40,8 @@ function changeZoom(amount) {
   zoomLevel.value = Math.min(1.3, Math.max(1, zoomLevel.value + amount))
 }
 
-function simulateCrowdIncrease() {
-  navigationStore.simulateHighCrowd()
+async function simulateCrowdIncrease() {
+  await navigationStore.simulateHighCrowd()
   showCrowdAlert.value = true
 }
 
@@ -86,7 +92,7 @@ async function endNavigation() {
       </section>
 
       <!-- The map follows the instruction and uses scalable mock SVG geometry. -->
-      <SensoryRouteMap mode="navigation" />
+      <SensoryRouteMap mode="navigation" :routes="activeMapRoutes" :selected-route-id="navigation.selectedRouteId" />
       <section v-if="false" class="live-map" aria-label="Legacy live route map">
         <div class="live-map-content" :style="mapTransform">
           <div class="navigation-grid" aria-hidden="true"></div>

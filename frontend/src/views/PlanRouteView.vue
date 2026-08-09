@@ -51,12 +51,16 @@ function useCurrentLocation() {
 
   navigator.geolocation.getCurrentPosition(
     async (position) => {
-      // Reverse geocoding now uses the same mock/real service boundary as search.
-      const place = await reverseGeocode(position.coords.latitude, position.coords.longitude)
-      startingPoint.value = place.name
-      journeyStore.setOriginPlace(place)
-      locationStatus.value = 'Current location selected as your starting point.'
-      isLocating.value = false
+      try {
+        const place = await reverseGeocode(position.coords.latitude, position.coords.longitude)
+        startingPoint.value = place.name
+        journeyStore.setOriginPlace(place)
+        locationStatus.value = 'Current location selected as your starting point.'
+      } catch {
+        locationStatus.value = 'Your position was found, but the location service is unavailable.'
+      } finally {
+        isLocating.value = false
+      }
     },
     () => {
       locationStatus.value = 'We could not access your location. Enter a starting point instead.'
@@ -75,6 +79,14 @@ async function planRoute() {
 
   if (!useMockApi && (!journeyStore.originPlace || !journeyStore.destinationPlace)) {
     formStatus.value = 'Select a location suggestion for both the starting point and destination.'
+    return
+  }
+
+  if (
+    journeyStore.originPlace?.latitude === journeyStore.destinationPlace?.latitude
+    && journeyStore.originPlace?.longitude === journeyStore.destinationPlace?.longitude
+  ) {
+    formStatus.value = 'Choose different starting and destination locations.'
     return
   }
 

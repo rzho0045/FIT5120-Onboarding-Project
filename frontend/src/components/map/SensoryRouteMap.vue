@@ -5,14 +5,14 @@ import L from 'leaflet'
 const props = defineProps({
   mode: { type: String, default: 'results' },
   selectedRouteId: { type: String, default: '' },
+  routes: { type: Array, default: () => [] },
 })
 
 const mapElement = ref(null)
 let map
 let routeLayer
 
-// Prototype geometry stays in this component until backend GeoJSON is available.
-const routeGeometry = {
+const fallbackGeometry = {
   calmest: [[-37.8183, 144.9671], [-37.8154, 144.9638], [-37.8127, 144.9629], [-37.8098, 144.9652]],
   balanced: [[-37.8183, 144.9671], [-37.8157, 144.9661], [-37.8130, 144.9658], [-37.8098, 144.9652]],
   fastest: [[-37.8183, 144.9671], [-37.8148, 144.9674], [-37.8120, 144.9668], [-37.8098, 144.9652]],
@@ -28,7 +28,18 @@ function drawRoutes() {
   if (!map) return
   routeLayer?.remove()
   routeLayer = L.layerGroup().addTo(map)
-  const visibleIds = props.mode === 'navigation' ? ['calmest'] : Object.keys(routeGeometry)
+  const apiGeometry = Object.fromEntries(
+    props.routes
+      .filter((route) => route.geometry?.coordinates?.length >= 2)
+      .map((route) => [
+        route.id,
+        route.geometry.coordinates.map(([longitude, latitude]) => [latitude, longitude]),
+      ]),
+  )
+  const routeGeometry = Object.keys(apiGeometry).length ? apiGeometry : fallbackGeometry
+  const visibleIds = props.mode === 'navigation'
+    ? [props.selectedRouteId || Object.keys(routeGeometry)[0]].filter((id) => routeGeometry[id])
+    : Object.keys(routeGeometry)
 
   visibleIds.forEach((id) => {
     const selected = !props.selectedRouteId || props.selectedRouteId === id
@@ -36,12 +47,17 @@ function drawRoutes() {
   })
 
   const pointStyle = { radius: 7, color: '#287d78', weight: 3, fillColor: '#fff', fillOpacity: 1 }
-  L.circleMarker(routeGeometry.calmest[0], pointStyle).bindTooltip('Flinders Street Station').addTo(routeLayer)
-  L.circleMarker(routeGeometry.calmest.at(-1), { ...pointStyle, fillColor: '#287d78' }).bindTooltip('State Library Victoria').addTo(routeLayer)
+  const referenceGeometry = routeGeometry[visibleIds[0]]
+  if (!referenceGeometry) return
+  L.circleMarker(referenceGeometry[0], pointStyle).bindTooltip('Starting point').addTo(routeLayer)
+  L.circleMarker(referenceGeometry.at(-1), { ...pointStyle, fillColor: '#287d78' }).bindTooltip('Destination').addTo(routeLayer)
 
   if (props.mode === 'navigation') {
-    L.circleMarker(routeGeometry.calmest[1], { radius: 10, color: '#fff', weight: 4, fillColor: '#287d78', fillOpacity: 1 }).bindTooltip('Your location').addTo(routeLayer)
+    L.circleMarker(referenceGeometry[Math.min(1, referenceGeometry.length - 1)], { radius: 10, color: '#fff', weight: 4, fillColor: '#287d78', fillOpacity: 1 }).bindTooltip('Your location').addTo(routeLayer)
   }
+
+  const bounds = L.latLngBounds(Object.values(routeGeometry).flat())
+  if (bounds.isValid()) map.fitBounds(bounds, { padding: [36, 36] })
 }
 
 onMounted(() => {
@@ -56,7 +72,7 @@ onMounted(() => {
   drawRoutes()
 })
 
-watch(() => props.selectedRouteId, drawRoutes)
+watch(() => [props.selectedRouteId, props.routes], drawRoutes, { deep: true })
 onBeforeUnmount(() => map?.remove())
 </script>
 

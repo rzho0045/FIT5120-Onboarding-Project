@@ -13,6 +13,7 @@ const emit = defineEmits(['update:modelValue', 'select'])
 const suggestions = ref([])
 const searching = ref(false)
 const open = ref(false)
+const searchError = ref('')
 let searchTimer
 
 // Debounce search requests so typing does not generate one request per keypress.
@@ -21,9 +22,17 @@ watch(() => props.modelValue, (value) => {
   if (value.trim().length < 2) { suggestions.value = []; return }
   searchTimer = window.setTimeout(async () => {
     searching.value = true
-    suggestions.value = await searchLocations(value)
-    searching.value = false
-    open.value = true
+    searchError.value = ''
+    try {
+      suggestions.value = await searchLocations(value)
+      open.value = true
+    } catch {
+      suggestions.value = []
+      open.value = false
+      searchError.value = 'Location suggestions are temporarily unavailable.'
+    } finally {
+      searching.value = false
+    }
   }, 180)
 })
 
@@ -60,6 +69,7 @@ onBeforeUnmount(() => window.clearTimeout(searchTimer))
         <button type="button" @click="selectPlace(place)"><strong>{{ place.name }}</strong><small>{{ place.address }}</small></button>
       </li>
     </ul>
+    <p v-if="searchError" class="search-error" role="status">{{ searchError }}</p>
   </div>
 </template>
 
@@ -72,4 +82,5 @@ onBeforeUnmount(() => window.clearTimeout(searchTimer))
 .suggestions strong, .suggestions small { display: block; }
 .suggestions strong { color: var(--ink); font-size: 12px; }
 .suggestions small { margin-top: 3px; color: var(--muted); font-size: 9px; }
+.search-error { margin: 6px 4px 0; color: #a34f38; font-size: 9px; }
 </style>

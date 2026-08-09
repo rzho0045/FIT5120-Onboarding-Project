@@ -10,7 +10,7 @@ function formatDistance(metres) {
   return metres >= 1000 ? `${(metres / 1000).toFixed(1)} km` : `${metres} m`
 }
 
-function toRouteCard(route) {
+export function toRouteCard(route) {
   const crowdLevel = displayLevel(route.crowdExposure)
   return {
     id: route.id,
@@ -22,6 +22,8 @@ function toRouteCard(route) {
     detail: route.summary,
     comparison: route.summary,
     recommended: route.recommended,
+    geometry: route.geometry,
+    steps: route.steps,
   }
 }
 

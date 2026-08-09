@@ -74,6 +74,17 @@ export async function refreshNavigationConditions(sessionId) {
   return Promise.resolve({ updatedAtLabel: 'Updated just now' })
 }
 
+export async function updateNavigationLocation(sessionId, location) {
+  if (!useMockApi) {
+    const result = await apiRequest(`/navigation/${sessionId}/location`, {
+      method: 'POST',
+      body: JSON.stringify(location),
+    })
+    return toNavigationSession(result)
+  }
+  return Promise.resolve(null)
+}
+
 export async function acceptAlternativeRoute(sessionId, routeId) {
   if (!useMockApi) {
     const result = await apiRequest(`/navigation/${sessionId}/accept-alternative`, {

@@ -7,6 +7,7 @@ import {
   keepCurrentRoute,
   refreshNavigationConditions,
   startNavigation,
+  updateNavigationLocation,
 } from '../services/navigationService'
 import { cloneData } from '../utils/cloneData'
 
@@ -34,6 +35,8 @@ export const useNavigationStore = defineStore('navigation', {
     },
     async refreshConditions() {
       const result = await refreshNavigationConditions(this.session?.id)
+      const { updatedAtLabel, ...session } = result
+      this.session = session
       this.updatedAtLabel = result.updatedAtLabel
     },
     async acceptAlternative(routeId) {
@@ -46,10 +49,22 @@ export const useNavigationStore = defineStore('navigation', {
     async end() {
       return endNavigation(this.session?.id)
     },
-    simulateHighCrowd() {
+    async simulateHighCrowd() {
       if (!this.session) return
-      this.session.crowdLevel = 'High'
-      this.session.sensoryLoad = 'High'
+      const createUpdate = () => ({
+        latitude: -37.815,
+        longitude: 144.966,
+        accuracyMetres: 12,
+        recordedAt: new Date().toISOString(),
+      })
+      const firstUpdate = await updateNavigationLocation(this.session.id, createUpdate())
+      if (firstUpdate) this.session = firstUpdate
+      const secondUpdate = await updateNavigationLocation(this.session.id, createUpdate())
+      if (secondUpdate) this.session = secondUpdate
+      if (!secondUpdate) {
+        this.session.crowdLevel = 'High'
+        this.session.sensoryLoad = 'High'
+      }
     },
   },
 })
