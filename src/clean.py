@@ -272,6 +272,38 @@ def clean_micro_noise() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 # --------------------------------------------------------------------------
+# Sensory-refuge candidates
+# --------------------------------------------------------------------------
+def clean_landmarks() -> pd.DataFrame:
+    df = read_csv("landmarks")
+    rep = Report("landmarks", len(df))
+
+    df = rep.record("keep confirmed refuge sub-themes",
+                    df[df["sub_theme"].isin(cfg.REFUGE_SUB_THEMES)])
+
+    coords = df["latlong"].astype(str).str.split(",", n=1, expand=True)
+    df["latitude"] = pd.to_numeric(coords[0].str.strip(), errors="coerce")
+    df["longitude"] = pd.to_numeric(coords[1].str.strip(), errors="coerce")
+    df = rep.record("drop unparseable coordinates",
+                    df.dropna(subset=["latitude", "longitude"]))
+
+    # Same CBD scope as the pedestrian sensors — a refuge outside the area
+    # the app actually routes within isn't useful to recommend.
+    b = cfg.CBD_BBOX
+    in_cbd = (df["latitude"].between(b["lat_min"], b["lat_max"])
+              & df["longitude"].between(b["lon_min"], b["lon_max"]))
+    df = rep.record("restrict to CBD bounding box", df[in_cbd])
+
+    df = rep.record("drop missing name", df.dropna(subset=["name"]))
+
+    df = rep.record("deduplicate on name + coordinates",
+                    df.drop_duplicates(subset=["name", "latitude", "longitude"]))
+
+    rep.done()
+    return df[["name", "sub_theme", "latitude", "longitude"]]
+
+
+# --------------------------------------------------------------------------
 def main() -> int:
     sensors = clean_ped_sensors()
     valid_ids = set(sensors["location_id"])
@@ -279,12 +311,14 @@ def main() -> int:
     counts = clean_ped_counts(valid_ids)
     live = clean_live_counts(valid_ids)
     noise, devices = clean_micro_noise()
+    landmarks = clean_landmarks()
 
     sensors.to_parquet(cfg.INTERIM / "ped_sensors.parquet", index=False)
     counts.to_parquet(cfg.INTERIM / "ped_counts.parquet", index=False)
     live.to_parquet(cfg.INTERIM / "live_counts.parquet", index=False)
     noise.to_parquet(cfg.INTERIM / "micro_noise.parquet", index=False)
     devices.to_parquet(cfg.INTERIM / "micro_devices.parquet", index=False)
+    landmarks.to_parquet(cfg.INTERIM / "landmarks.parquet", index=False)
 
     print("\n" + "=" * 58)
     print("SUMMARY")
@@ -300,6 +334,7 @@ def main() -> int:
     print(f"Noise hourly records       {len(noise):>10,}")
     print(f"  covering                 {noise['recorded_at'].min():%Y-%m-%d} "
           f"to {noise['recorded_at'].max():%Y-%m-%d}")
+    print(f"Sensory refuge candidates  {len(landmarks):>10,}")
     print("=" * 58)
     print("Written to data/interim/. Next: transform.py")
     return 0

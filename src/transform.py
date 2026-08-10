@@ -161,22 +161,36 @@ def main() -> int:
     live = pd.read_parquet(cfg.INTERIM / "live_counts.parquet")
     noise = pd.read_parquet(cfg.INTERIM / "micro_noise.parquet")
     devices = pd.read_parquet(cfg.INTERIM / "micro_devices.parquet")
+    landmarks = pd.read_parquet(cfg.INTERIM / "landmarks.parquet")
 
     match = match_noise_devices(sensors, devices)
     crowd_score = build_crowd_scorer(counts["count"].values)
 
     # ---- LOCATIONS -------------------------------------------------------
+    # Pedestrian sensor points: busy-by-definition count locations, not
+    # calm ones, so is_refuge is always False here.
     locations = pd.DataFrame({
         "location_id": sensors["location_id"].astype(int),
         "location_name": sensors["description"].fillna(sensors["sensor_name"]),
         "location_type": "pedestrian_sensor",
         "latitude": sensors["latitude"],
         "longitude": sensors["longitude"],
-        # is_refuge is a product concept — quiet places to retreat to. Nothing
-        # in the pedestrian dataset can tell us this. Left false until sourced,
-        # most likely from the Landmarks dataset in the team's deck.
         "is_refuge": False,
     })
+
+    # Sensory refuges: separate rows sourced from landmarks.csv (see
+    # REFUGE_SUB_THEMES in config.py), not a flag on the sensor points
+    # above. IDs start at REFUGE_ID_OFFSET so they never collide with a
+    # real pedestrian sensor's location_id.
+    refuges = pd.DataFrame({
+        "location_id": cfg.REFUGE_ID_OFFSET + np.arange(len(landmarks)),
+        "location_name": landmarks["name"],
+        "location_type": "sensory_refuge",
+        "latitude": landmarks["latitude"],
+        "longitude": landmarks["longitude"],
+        "is_refuge": True,
+    })
+    locations = pd.concat([locations, refuges], ignore_index=True)
 
     # ---- SENSORS ---------------------------------------------------------
     sensor_rows = pd.DataFrame({
@@ -228,6 +242,10 @@ def main() -> int:
     for name, frame in outputs:
         size = (cfg.PROCESSED / f"{name}.parquet").stat().st_size / 1e6
         print(f"  {name:<18} {len(frame):>10,} rows   {size:>7.1f} MB")
+
+    n_refuges = int((locations["is_refuge"]).sum())
+    print(f"\n  of which sensory refuges  {n_refuges:>4} "
+          f"({100 * n_refuges / len(locations):.1f}% of locations)")
 
     print("\nSensory load distribution:")
     dist = scores["sensory_load"].value_counts(normalize=True)

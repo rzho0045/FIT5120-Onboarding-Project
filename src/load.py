@@ -42,6 +42,8 @@ LOAD_PLAN = [
     ("sensor_readings", "sensor_readings.parquet",
      "sensor_id, recorded_at, reading_type"),
     ("sensory_score", "sensory_score.parquet", "location_id, valid_from"),
+    ("sensory_forecast", "sensory_forecast.parquet",
+     "location_id, target_dt, generated_at"),
 ]
 
 CHUNK = 20_000

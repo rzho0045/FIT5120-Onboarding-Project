@@ -76,7 +76,15 @@ CREATE INDEX IF NOT EXISTS idx_readings_sensor_time
 
 -- --------------------------------------------------------------------------
 -- DISRUPTION — construction and planned works
--- (populated from the City Activities and Planned Works dataset)
+--
+-- Empty as of 2026-08-10. Candidate source "City Activities and Planned
+-- Works" no longer exists at its known dataset ID on data.melbourne.vic.gov.au
+-- (the portal's own API returns "does not exist" for it) and its full-text
+-- search wasn't returning usable results either. Unlike the four sources
+-- this pipeline is built on, this is unlikely to be a frozen CSV snapshot
+-- anyway — disruptions are inherently time-sensitive, so a live API
+-- integration is probably the right shape for this table, not another
+-- one-off export. Left for whoever picks this up next.
 -- --------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS disruption (
     disruption_id   BIGSERIAL PRIMARY KEY,
@@ -146,25 +154,14 @@ CREATE INDEX IF NOT EXISTS idx_forecast_lookup
 
 
 -- --------------------------------------------------------------------------
--- SAVED_LOCATION
+-- SAVED_LOCATION was considered and dropped, 2026-08-10.
 --
--- PRIVACY NOTE. The security slide commits to not permanently storing user
--- location or preferences. This table therefore holds no user identifier and
--- no coordinates of its own — only a reference to a public sensor location and
--- a label. If the team decides preferences stay client-side for the MVP,
--- drop this table entirely rather than leaving it empty; an unused table that
--- looks like it stores user data invites exactly the question you do not want
--- in a security review.
--- --------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS saved_location (
-    saved_id        BIGSERIAL PRIMARY KEY,
-    location_id     INTEGER NOT NULL REFERENCES locations(location_id)
-                        ON DELETE CASCADE,
-    label           TEXT,
-    usual_departure TIME
-);
-
-
+-- The security plan commits to not permanently storing user location or
+-- preferences. Decided that "saved locations" stays client-side for the MVP
+-- rather than server-side, so this table never existed as a real feature —
+-- an empty table shaped like user-preference storage would only invite the
+-- question this project deliberately avoided. If the feature comes back
+-- later, design it fresh rather than resurrecting this definition.
 -- --------------------------------------------------------------------------
 -- Convenience view: latest known conditions per location
 -- --------------------------------------------------------------------------

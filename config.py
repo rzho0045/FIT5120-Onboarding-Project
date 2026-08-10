@@ -56,6 +56,15 @@ SOURCE_FILES = {
         "role": "Current conditions layer — feeds /routes/{id}/conditions "
                 "and the live navigation crowd alert",
     },
+    "landmarks": {
+        "file": "landmarks.csv",
+        "dataset_id": "landmarks-and-places-of-interest-including-schools-"
+                       "theatres-health-services-spor",
+        "grain": "one row per landmark",
+        "role": "Sensory-refuge candidates (see REFUGE_SUB_THEMES below). "
+                "No date field — a static snapshot, not filtered by year "
+                "like the other three sources.",
+    },
 }
 
 # THE TWO PEDESTRIAN FILES DO DIFFERENT JOBS. Do not merge them.
@@ -126,6 +135,13 @@ COLUMNS = {
         "direction_1": "Direction_1",
         "direction_2": "Direction_2",
     },
+    "landmarks": {
+        "theme":     "theme",
+        "sub_theme": "sub_theme",
+        "name":      "feature_name",
+        "latlong":   "co_ordinates",         # "lat, lon" in ONE quoted field,
+                                             # same shape as micro_readings' LatLong
+    },
 }
 
 # The timestamp in ped_counts.csv is split across two columns and must be
@@ -192,6 +208,49 @@ SCORING = {
     # locations to have no match.
     "noise_match_radius_m": 400,
 }
+
+
+# --------------------------------------------------------------------------
+# Forecasting
+# --------------------------------------------------------------------------
+# Climatology only (src/forecast.py): seven months of history gives
+# hour-of-day and day-of-week signal, not seasonality. One week ahead is the
+# same repeating pattern the model is built from — going further would claim
+# confidence the model doesn't have.
+FORECAST = {
+    "horizon_hours": 24 * 7,
+    "model_version": "climatology-hour-dow-v1",
+    # Measured, not assumed: src/forecast.py printed p10=28, p50=31, p90=32
+    # observations per (location, day-of-week, hour) cell on 2026-08-10 —
+    # coverage is tight and consistent, so the median (31) is set as "full
+    # confidence" and cells with less history score proportionally lower.
+    "min_confidence_n": 31,
+}
+
+
+# --------------------------------------------------------------------------
+# Sensory refuges
+# --------------------------------------------------------------------------
+# Which landmarks.csv sub-themes count as a "quiet place to retreat to" is a
+# product judgement call, not something derivable from the data — confirmed
+# with the team on 2026-08-10 rather than guessed. Sourced from the Landmarks
+# and Places of Interest dataset (see SOURCE_FILES['landmarks']).
+REFUGE_SUB_THEMES = {
+    "Informal Outdoor Facility (Park/Garden/Reserve)",
+    "Church",
+    "Synagogue",
+    "Library",
+    "Art Gallery/Museum",
+    "Cemetery",
+    "Public Buildings",
+    "Visitor Centre",
+}
+
+# Refuge locations are added as NEW rows in `locations`, not tags on the 113
+# existing pedestrian sensor points — a sensor location is inherently a
+# count point, not a calm one. IDs start here, clear of the pedestrian
+# sensor range (1-209 as of 2026-08-09), so the two kinds never collide.
+REFUGE_ID_OFFSET = 100_000
 
 
 # --------------------------------------------------------------------------
