@@ -1,15 +1,15 @@
 # UrbanEase — Handoff Notes (2026-08-10)
 
-Branch: [`data-pipeline-backend-updates`](https://github.com/rzho0045/FIT5120-Onboarding-Project/tree/data-pipeline-backend-updates)
-PR: https://github.com/rzho0045/FIT5120-Onboarding-Project/compare/main...data-pipeline-backend-updates?expand=1
+Branch: [`full-stack-integration`](https://github.com/rzho0045/FIT5120-Onboarding-Project/tree/full-stack-integration)
 
 This covers one work session: took the data pipeline from "committed but
-never loaded" to a fully populated, verified Supabase database, wired two
-of the three backend services to real queries against it, then pulled in
-the frontend and **verified all three layers work together end-to-end
-through a real browser** — not just unit tests in isolation. If you're
-hosting this, read the "For the hosting team" section near the bottom
-first — it has the specific gotchas that will otherwise cost you an hour.
+never loaded" to a fully populated, verified Supabase database, wired the
+backend to real queries against it (including real walking directions —
+see below), pulled in the frontend, and **verified all three layers work
+together end-to-end through a real browser** — not just unit tests in
+isolation. If you're hosting this, read the "For the hosting team" section
+near the bottom first — it has the specific gotchas that will otherwise
+cost you an hour.
 
 ---
 
@@ -40,16 +40,26 @@ session — worth rotating if that transcript isn't private to you.
 - `place_service.py` — **fully real.** Search does an ILIKE match against
   `locations.location_name`; reverse-geocode does a PostGIS nearest-neighbour
   lookup. Both surface the 64 refuge locations too, not just sensors.
-- `routing_service.py` — **partially real.** `sensoryLoad` / `crowdExposure`
-  / `sensoryDataStatus` are genuine queries against `sensory_score`.
-  `durationMinutes` / `distanceMetres` / route `geometry` / `steps` are still
-  Phase 1 mock fixtures — **there is no routing provider**, and the database
-  has sensor points, not a street network. Biggest functional gap — see below.
+- `routing_service.py` — **fully real, including actual routing.**
+  `durationMinutes` / `distanceMetres` / `geometry` / `steps` come from
+  **OpenRouteService** (real turn-by-turn walking directions, foot-walking
+  profile, up to 3 genuinely distinct alternative paths per request — see
+  `app/clients/routing_client.py`). `sensoryLoad` / `crowdExposure` are
+  computed PER ROUTE by sampling real `sensory_score` readings along each
+  route's own geometry (up to 8 points), not just at the shared
+  origin/destination — so calmest/balanced/fastest can now genuinely
+  differ, verified live: a real Flinders St → State Library trip came back
+  moderate/moderate/high across 3 real distinct paths. `recommended` now
+  reflects the request's actual `routePriority` instead of always being the
+  first route. Needs an `ORS_API_KEY` env var (free tier at
+  openrouteservice.org — ~2,000 requests/day).
 - `navigation_service.py` — **untouched, fully mock.**
 - Run: `cd backend`, create a venv, `pip install -r requirements.txt`, set
-  `DATABASE_URL`, `uvicorn app.main:app --port 8000`. API at
-  `http://127.0.0.1:8000/api`, docs at `/docs`.
-- Tests: `pytest` — 8/8 passing as of this handoff, against the live database.
+  `DATABASE_URL` and `ORS_API_KEY`, `uvicorn app.main:app --port 8000`. API
+  at `http://127.0.0.1:8000/api`, docs at `/docs`.
+- Tests: `pytest` — 8/8 passing as of this handoff, against the live
+  database and the real OpenRouteService API (route-plan test now checks
+  sanity ranges, not fixture-exact values, since responses are real).
 
 **Frontend (`frontend/`, pulled from the team's `frontend` branch, configured locally):**
 
@@ -107,6 +117,20 @@ session — worth rotating if that transcript isn't private to you.
    — installed via `winget install OpenJS.NodeJS.LTS` (v24.19.0). Not a code
    issue, just flagging in case the hosting environment needs it provisioned
    too.
+6. **Supabase's pooler doesn't support psycopg3's auto-prepared statements.**
+   Sampling sensory data along a route's real geometry runs the same query
+   up to 8 times on one connection — enough to trip psycopg3's automatic
+   server-side prepare after 5 executions. Supabase's port-6543 pooler is
+   PgBouncer in transaction-pooling mode, which doesn't support prepared
+   statements surviving across pooled backends, so this threw a real
+   `DuplicatePreparedStatement` error. Fixed with `prepare_threshold=None`
+   on that connection (see `routing_service.py`). If you add more DB code
+   that runs repeated queries per connection, watch for this.
+7. **`api.heigit.org` (OpenRouteService's announced URL migration) isn't
+   live yet** — returned 404 on every plausible path as of 2026-08-10.
+   Using `api.openrouteservice.org` (still works) until that migration
+   actually completes; check `routing_client.py`'s `ORS_BASE_URL` comment
+   before assuming it's still needed.
 
 ---
 
@@ -137,31 +161,34 @@ session — worth rotating if that transcript isn't private to you.
 
 ## Known gaps — ranked by what actually blocks the product
 
-1. **No routing provider.** The product's pitch — "the calmest route, not
-   the fastest" — needs comparing multiple *real* paths by sensory
-   exposure. Right now all three route options share one fixed
-   straight-line fixture and, since there's no way to differentiate real
-   paths, the *same* real sensory reading too. Needs: pick a provider
-   (OSRM self-hosted, Mapbox, Google Directions, GraphHopper...), implement
-   `RoutingProvider` in `backend/app/clients/routing_client.py`, then use
-   `sensory_score` to re-rank real path alternatives.
-2. **`get_conditions(route_id)` isn't route-specific** — no persisted
+**Resolved this session**: real routing was the #1 gap in the previous
+version of this doc — closed via OpenRouteService (see above). Remaining,
+ranked:
+
+1. **`get_conditions(route_id)` isn't route-specific** — no persisted
    route→location mapping exists yet (`JourneyRepository`/`RouteRepository`
-   in `backend/app/repositories/` are still unimplemented `Protocol`s).
-   Downstream of #1 anyway.
-3. **Sensory refuges aren't surfaced anywhere.** Data is real (64 rows,
+   in `backend/app/repositories/` are still unimplemented `Protocol`s), so
+   it falls back to the most recent reading city-wide rather than looking
+   up the specific requested route's real sampled exposure. Now that real
+   routes exist, this is a smaller lift than before — worth persisting
+   `plan()`'s output so this can look it up properly.
+2. **Sensory refuges aren't surfaced anywhere.** Data is real (64 rows,
    `is_refuge=true`) but no endpoint recommends them.
-4. **`sensory_forecast` isn't wired to anything** — populated and
+3. **`sensory_forecast` isn't wired to anything** — populated and
    queryable directly in Postgres, no `forecast_service.py` or endpoint
    exists yet.
-5. **`navigation_service.py`** is fully mock — session start/end, location
+4. **`navigation_service.py`** is fully mock — session start/end, location
    updates, and the "alternative route"/crowd-alert flow are all fixtures.
-6. **`disruption`** — needs a live API integration decision, not more CSV
+5. **`disruption`** — needs a live API integration decision, not more CSV
    searching.
-7. **Repo layout inconsistency.** `main` branch nests the pipeline under
+6. **Repo layout inconsistency.** `main` branch nests the pipeline under
    `data-pipeline/`; this branch has it at root. This branch's history is
    also **unrelated** to `main`/`backend`/`frontend` (no common git
-   ancestor), so the PR diff looks like almost everything is new.
+   ancestor), so a PR diff would look like almost everything is new.
+7. **OpenRouteService free tier is rate-limited** (~2,000 requests/day,
+   40/minute) and the API key used during this session is tied to whoever
+   created it — get your own key for production/hosted use rather than
+   sharing one across the team indefinitely.
 
 ---
 
@@ -172,9 +199,11 @@ session — worth rotating if that transcript isn't private to you.
 1. **Database** — already live on Supabase, nothing to do except get the
    connection string from whoever owns the project.
 2. **Backend** (FastAPI) — any Python host works (Render/Railway/Fly.io all
-   have suitable free tiers). Set `DATABASE_URL` (pooled, port 6543) and
+   have suitable free tiers). Set `DATABASE_URL` (pooled, port 6543),
    `CORS_ORIGINS` (the deployed frontend's URL, comma-separated if more
-   than one) as environment variables. Start command:
+   than one), and `ORS_API_KEY` (free key from openrouteservice.org — get
+   your own rather than reusing the dev one, see "Known gaps" #7) as
+   environment variables. Start command:
    `uvicorn app.main:app --host 0.0.0.0 --port $PORT`.
 3. **Frontend** (Vue/Vite) — static build, deploys trivially to
    Vercel/Netlify/Cloudflare Pages. Build command `npm run build`, output
@@ -189,9 +218,10 @@ values from local dev — those gotchas above are local-only; real hosted
 domains won't have the IPv4/IPv6 ambiguity issue, but the frontend still
 needs the *correct* deployed backend URL, not a placeholder.
 
-**Be upfront in any demo/submission** that route geometry, duration, and
-distance are Phase 1 mock fixtures — only the sensory/crowd data is real.
-See "Known gaps" #1 above.
+**Be upfront in any demo/submission** that `get_conditions(route_id)` isn't
+route-specific yet (see "Known gaps" #1) — everything else in route
+planning (geometry, duration, distance, sensory scoring) is now genuinely
+real end to end.
 
 ---
 
@@ -204,6 +234,7 @@ python src\load.py --verify        # counts + sanity checks, no writes
 
 # Backend, from backend/
 $env:DATABASE_URL = "postgresql://...pooler.supabase.com:6543/postgres"
+$env:ORS_API_KEY = "..."   # free key from openrouteservice.org
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000
 
