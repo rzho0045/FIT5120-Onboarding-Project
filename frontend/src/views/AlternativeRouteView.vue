@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import AppHeader from '../components/common/AppHeader.vue'
 import FeedbackToast from '../components/common/FeedbackToast.vue'
 import { useNavigationStore } from '../stores/navigation'
+import { useJourneyStore } from '../stores/journey'
 
 // -----------------------------------------------------------------------------
 // Alternative-route state
@@ -13,6 +14,7 @@ import { useNavigationStore } from '../stores/navigation'
 // values follow the shape expected from a future rerouting API response.
 const router = useRouter()
 const navigationStore = useNavigationStore()
+const journeyStore = useJourneyStore()
 const { alternatives } = storeToRefs(navigationStore)
 const viewState = ref('available')
 const feedback = ref('')
@@ -72,7 +74,7 @@ function cancelDecision() {
         <RouterLink class="back-link" to="/navigation"><span aria-hidden="true">←</span> Return to navigation</RouterLink>
         <span class="eyebrow">Live route update</span>
         <h1 id="alternative-title">A calmer way forward.</h1>
-        <p>Your destination is still State Library Victoria. We found another route because crowd conditions changed ahead.</p>
+        <p>Your destination is still {{ journeyStore.destination }}. We found another route because crowd conditions changed ahead.</p>
       </section>
 
       <!-- State controls expose both successful and exception API responses. -->
@@ -131,7 +133,7 @@ function cancelDecision() {
         <!-- Explainability helps users understand why the system recommends change. -->
         <section class="reason-card" aria-labelledby="reason-title">
           <span class="reason-icon" aria-hidden="true">i</span>
-          <div><h2 id="reason-title">Why we suggested this change</h2><ul><li>Crowd density near Melbourne Central increased above your preference.</li><li>The alternative uses quieter streets.</li><li>Your destination remains unchanged.</li></ul></div>
+          <div><h2 id="reason-title">Why we suggested this change</h2><ul><li>Crowd density along the current path increased above your preference.</li><li>The alternative has lower measured exposure.</li><li>Your destination remains unchanged.</li></ul></div>
         </section>
 
         <section class="decision-card" aria-label="Alternative route actions">

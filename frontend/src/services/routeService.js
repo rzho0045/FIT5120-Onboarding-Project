@@ -16,6 +16,7 @@ export function toRouteCard(route) {
     id: route.id,
     name: route.name,
     duration: route.durationMinutes,
+    distanceMetres: route.distanceMetres,
     distance: formatDistance(route.distanceMetres),
     sensoryLoad: displayLevel(route.sensoryLoad),
     exposure: `${crowdLevel} crowd exposure`,
@@ -40,7 +41,12 @@ export async function planRoutes(journeyRequest) {
 export async function refreshRouteConditions(routeId) {
   if (!useMockApi) {
     const result = await apiRequest(`/routes/${routeId}/conditions`)
-    return { ...result, updatedAtLabel: 'Updated just now' }
+    return {
+      ...result,
+      sensoryLoad: displayLevel(result.sensoryLoad),
+      exposure: `${displayLevel(result.crowdLevel)} crowd exposure`,
+      updatedAtLabel: 'Updated just now',
+    }
   }
   return Promise.resolve({ updatedAtLabel: 'Updated just now' })
 }

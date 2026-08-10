@@ -68,8 +68,15 @@ export async function getAlternativeRoutes(sessionId) {
 
 export async function refreshNavigationConditions(sessionId) {
   if (!useMockApi) {
-    const result = await apiRequest(`/navigation/${sessionId}`)
-    return { ...toNavigationSession(result), updatedAtLabel: 'Updated just now' }
+    const session = await apiRequest(`/navigation/${sessionId}`)
+    const conditions = await apiRequest(`/routes/${session.selectedRouteId}/conditions`)
+    const refreshed = {
+      ...session,
+      sensoryLoad: conditions.sensoryLoad,
+      crowdLevel: conditions.crowdLevel,
+      updatedAt: conditions.updatedAt,
+    }
+    return { ...toNavigationSession(refreshed), updatedAtLabel: 'Updated just now' }
   }
   return Promise.resolve({ updatedAtLabel: 'Updated just now' })
 }
@@ -98,6 +105,14 @@ export async function acceptAlternativeRoute(sessionId, routeId) {
 
 export async function keepCurrentRoute(sessionId) {
   if (!useMockApi) await apiRequest(`/navigation/${sessionId}/keep-current`, { method: 'POST' })
+}
+
+export async function simulateCrowdAlert(sessionId) {
+  if (!useMockApi) {
+    const result = await apiRequest(`/navigation/${sessionId}/simulate-crowd`, { method: 'POST' })
+    return toNavigationSession(result)
+  }
+  return null
 }
 
 export async function endNavigation(sessionId) {

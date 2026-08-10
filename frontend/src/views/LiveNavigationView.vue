@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useRouter } from 'vue-router'
 import AppHeader from '../components/common/AppHeader.vue'
@@ -7,6 +7,8 @@ import FeedbackToast from '../components/common/FeedbackToast.vue'
 import SensoryRouteMap from '../components/map/SensoryRouteMap.vue'
 import { useNavigationStore } from '../stores/navigation'
 import { useRoutesStore } from '../stores/routes'
+import { useJourneyStore } from '../stores/journey'
+import { useMockApi } from '../services/apiClient'
 
 // -----------------------------------------------------------------------------
 // Mock navigation session
@@ -14,17 +16,28 @@ import { useRoutesStore } from '../stores/routes'
 const router = useRouter()
 const navigationStore = useNavigationStore()
 const routesStore = useRoutesStore()
+const journeyStore = useJourneyStore()
 const { session: navigation, updatedAtLabel: conditionsUpdatedAt } = storeToRefs(navigationStore)
 const showCrowdAlert = ref(false)
 const showEndDialog = ref(false)
 const showOverview = ref(false)
 const zoomLevel = ref(1)
 const feedback = ref('')
+let refreshTimer
+let geolocationWatchId
 
 const mapTransform = computed(() => ({ transform: `scale(${zoomLevel.value})` }))
 const activeMapRoutes = computed(() => {
   const selected = routesStore.items.find((route) => route.id === navigation.value?.selectedRouteId)
   return selected ? [selected] : []
+})
+const activeRoute = computed(() =>
+  routesStore.items.find((route) => route.id === navigation.value?.selectedRouteId),
+)
+const completedDistance = computed(() => {
+  const total = activeRoute.value?.distanceMetres || 0
+  const remaining = navigation.value?.remainingDistanceMetres || total
+  return `${Math.max(0, total - remaining)} m`
 })
 
 // -----------------------------------------------------------------------------
@@ -32,8 +45,33 @@ const activeMapRoutes = computed(() => {
 // -----------------------------------------------------------------------------
 async function refreshConditions() {
   await navigationStore.refreshConditions()
-  feedback.value = 'Live pedestrian conditions refreshed.'
+  feedback.value = navigationStore.error || 'Live pedestrian conditions refreshed.'
 }
+
+function startLiveUpdates() {
+  refreshTimer = window.setInterval(() => navigationStore.refreshConditions(), 30000)
+  if (useMockApi || !navigator.geolocation) return
+  geolocationWatchId = navigator.geolocation.watchPosition(
+    ({ coords, timestamp }) => navigationStore.updateCurrentLocation({
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      accuracyMetres: Math.max(coords.accuracy, 1),
+      recordedAt: new Date(timestamp).toISOString(),
+    }),
+    () => { navigationStore.error = 'Live location permission is unavailable.' },
+    { enableHighAccuracy: true, maximumAge: 15000, timeout: 10000 },
+  )
+}
+
+onMounted(startLiveUpdates)
+onBeforeUnmount(() => {
+  window.clearInterval(refreshTimer)
+  if (geolocationWatchId !== undefined) navigator.geolocation.clearWatch(geolocationWatchId)
+})
+
+watch(() => navigation.value?.crowdLevel, (level, previous) => {
+  if (level === 'High' && previous && previous !== 'High') showCrowdAlert.value = true
+})
 
 // Limit mock zooming to a useful visual range so the route remains visible.
 function changeZoom(amount) {
@@ -67,7 +105,7 @@ async function endNavigation() {
 <template>
   <main class="navigation-page">
     <!-- Shared header switches to the filled navigation marker for active trips. -->
-    <AppHeader title="Live Navigation" subtitle="Low Sensory Route" navigation-icon>
+    <AppHeader title="Live Navigation" :subtitle="activeRoute?.name || 'Active walking route'" navigation-icon>
       <template #action>
         <button class="end-header-button" type="button" @click="showEndDialog = true">
           <span aria-hidden="true">×</span> End Navigation
@@ -75,7 +113,7 @@ async function endNavigation() {
       </template>
     </AppHeader>
 
-    <div class="navigation-flow">
+    <div v-if="navigation" class="navigation-flow">
       <!-- Current instruction is deliberately first in the vertical walking flow. -->
       <section class="instruction-card" aria-labelledby="instruction-title">
         <span class="turn-icon" aria-hidden="true">↗</span>
@@ -144,11 +182,11 @@ async function endNavigation() {
 
       <section v-if="showOverview" class="overview-card" aria-labelledby="overview-title">
         <span class="eyebrow">Route overview</span>
-        <h2 id="overview-title">Calmest Route to State Library Victoria</h2>
+        <h2 id="overview-title">{{ activeRoute?.name }} to {{ journeyStore.destination }}</h2>
         <dl>
-          <div><dt>Completed</dt><dd>500 m</dd></div>
+          <div><dt>Completed</dt><dd>{{ completedDistance }}</dd></div>
           <div><dt>Remaining</dt><dd>{{ navigation.remainingDistance }}</dd></div>
-          <div><dt>Estimated arrival</dt><dd>18 minutes</dd></div>
+          <div><dt>Estimated arrival</dt><dd>{{ navigation.remainingMinutes }} minutes</dd></div>
         </dl>
       </section>
 
@@ -156,7 +194,7 @@ async function endNavigation() {
     </div>
 
     <!-- Crowd alerts require confirmation and never change the route automatically. -->
-    <div v-if="showCrowdAlert" class="navigation-overlay">
+    <div v-if="navigation && showCrowdAlert" class="navigation-overlay">
       <section class="crowd-dialog" role="dialog" aria-modal="true" aria-labelledby="crowd-alert-title">
         <span class="alert-icon" aria-hidden="true">!</span>
         <span class="notice-label">Live route alert</span>
@@ -175,7 +213,7 @@ async function endNavigation() {
     </div>
 
     <!-- Ending navigation is destructive to the session, so it needs confirmation. -->
-    <div v-if="showEndDialog" class="navigation-overlay" @click.self="showEndDialog = false">
+    <div v-if="navigation && showEndDialog" class="navigation-overlay" @click.self="showEndDialog = false">
       <section class="end-dialog" role="dialog" aria-modal="true" aria-labelledby="end-title">
         <span class="eyebrow">End journey</span>
         <h2 id="end-title">End live navigation?</h2>

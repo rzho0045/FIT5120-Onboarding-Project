@@ -1,47 +1,32 @@
-<!-- Project overview and Phase 1 setup guide for the Sensory Routes backend. -->
-# FIT5120-Onboarding-Project
+# UrbanEase FastAPI backend
 
-## Sensory Routes Backend
+The backend exposes place search, route planning, live route conditions, and
+navigation-session APIs under `/api`. It reads locations and sensory scores
+from PostgreSQL/PostGIS and persists journeys, route options, and navigation
+sessions in the same database.
 
-FastAPI foundation for the Sensory Routes walking-navigation API. This is a small demonstration backend with contract-compatible schemas, shared envelopes, CORS, health checks, and mock endpoint responses.
-
-## Phase 1 scope
-
-- Contract-compatible `/api` endpoint registration.
-- Pydantic schemas for places, routes, navigation, success responses, and errors.
-- Required service, client, and repository files.
-- Static mock data and process-local navigation sessions for tests.
-- Contract tests for health, endpoints, GeoJSON coordinate order, and error envelopes.
-
-The endpoints use mock data. They do not call external APIs or a database.
-
-## Install and run
-
-Python 3.11.x is required for this project. The repository includes a
-`.python-version` file so version managers can select the shared runtime.
+## Run
 
 ```bash
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+python3.11 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 cp .env.example .env
-uvicorn --env-file .env app.main:app --reload
+.venv/bin/python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-The API is available at `http://127.0.0.1:8000/api`; OpenAPI documentation is at `http://127.0.0.1:8000/docs`.
+Required: `DATABASE_URL`. Optional: `OPENROUTESERVICE_API_KEY`. Configure
+`CORS_ORIGINS` as a comma-separated list of frontend origins.
 
-## Test
+For Supabase's transaction pooler, use port 6543. The database adapter disables
+prepared statements for compatibility.
+
+## Verify
 
 ```bash
-cd backend
-pytest
+.venv/bin/python -m pytest -q
+curl http://127.0.0.1:8000/api/health
+curl http://127.0.0.1:8000/api/health/database
 ```
 
-## Configuration
-
-Copy `.env.example` to `.env` and set `CORS_ORIGINS` to the frontend's local address when needed.
-
-## Phase 1 mocks and interfaces
-
-`PlaceService`, `RoutingService`, and `NavigationService` return deterministic mock responses. Navigation sessions are stored in memory only so the navigation endpoints can be demonstrated in one local server process.
+OpenAPI documentation is available at `/docs`. The canonical request and
+response shapes are in `docs/api-contract.md`.

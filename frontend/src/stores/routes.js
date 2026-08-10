@@ -23,7 +23,7 @@ export const useRoutesStore = defineStore('routes', {
         this.journeyId = result.journeyId
         this.items = result.routes
       } catch (error) {
-        this.error = 'Routes could not be loaded. Please try again.'
+        this.error = error?.message || 'Routes could not be loaded. Please try again.'
       } finally {
         this.loading = false
       }
@@ -33,8 +33,20 @@ export const useRoutesStore = defineStore('routes', {
     },
     async refreshConditions() {
       // Refresh the selected route, or the recommended first result by default.
-      const result = await refreshRouteConditions(this.selectedRouteId || this.items[0]?.id)
-      this.updatedAtLabel = result.updatedAtLabel
+      const routeId = this.selectedRouteId || this.items[0]?.id
+      if (!routeId) return
+      this.error = ''
+      try {
+        const result = await refreshRouteConditions(routeId)
+        this.updatedAtLabel = result.updatedAtLabel
+        const route = this.items.find((item) => item.id === routeId)
+        if (route && result.sensoryLoad) {
+          route.sensoryLoad = result.sensoryLoad
+          route.exposure = result.exposure
+        }
+      } catch (error) {
+        this.error = error?.message || 'Route conditions could not be refreshed.'
+      }
     },
   },
 })

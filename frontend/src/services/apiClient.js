@@ -1,6 +1,6 @@
 // Centralise HTTP behaviour so authentication, retries and logging can be added
 // without changing individual feature services.
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api'
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api'
 
 export class ApiError extends Error {
   constructor(message, { status = 0, code = 'UNKNOWN_ERROR', details = null } = {}) {

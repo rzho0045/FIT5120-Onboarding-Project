@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "start": "serve --single --listen $PORT dist",
     "preview": "vite preview",
     "test": "vitest run",
     "test:e2e": "node scripts/check-navigation.mjs"
@@ -21,6 +22,7 @@
     "@vue/test-utils": "^2.4.11",
     "jsdom": "^29.1.1",
     "playwright-core": "^1.62.1",
+    "serve": "^14.2.6",
     "vite": "^8.2.0",
     "vitest": "^4.1.10"
   }

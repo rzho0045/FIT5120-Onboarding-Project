@@ -55,14 +55,23 @@ onMounted(() => {
 })
 
 function chooseLowestExposure() {
-  selectRoute(routes[1])
+  const lowestExposure = routes.value[1] || routes.value[0]
+  if (lowestExposure) selectRoute(lowestExposure)
   activeState.value = 'routes'
 }
 
 // Initialise the shared session before Vue Router mounts the navigation view.
 async function beginNavigation() {
-  await navigationStore.begin(routesStore.journeyId, selectedRouteId.value)
-  router.push('/navigation')
+  if (!selectedRouteId.value) {
+    feedback.value = 'Select a route before starting navigation.'
+    return
+  }
+  try {
+    await navigationStore.begin(routesStore.journeyId, selectedRouteId.value)
+    router.push('/navigation')
+  } catch {
+    feedback.value = navigationStore.error
+  }
 }
 </script>
 
@@ -83,7 +92,7 @@ async function beginNavigation() {
         <button class="back-button" type="button" @click="router.push('/plan')">
           <span aria-hidden="true">←</span> Back to planner
         </button>
-        <span class="eyebrow">3 routes found</span>
+        <span class="eyebrow">{{ routes.length }} {{ routes.length === 1 ? 'route' : 'routes' }} found</span>
         <h1 id="results-title">Choose the route that feels right.</h1>
         <p>{{ journeyStore.startingPoint }} <span aria-hidden="true">→</span> {{ journeyStore.destination }}</p>
       </section>

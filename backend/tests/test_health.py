@@ -1,8 +1,4 @@
-"""Verify the lightweight health endpoint and canonical success envelope.
-
-This test is intentionally independent of feature services. A failure here usually
-indicates application composition, router registration, or serialization problems.
-"""
+"""Contract tests for the health endpoint and success envelope."""
 
 from fastapi.testclient import TestClient
 
@@ -12,8 +8,18 @@ client = TestClient(app)
 
 
 def test_health_check_uses_success_envelope() -> None:
-    """Health must be reachable and use the same data envelope as feature APIs."""
     response = client.get("/api/health")
 
     assert response.status_code == 200
     assert response.json() == {"data": {"status": "ok"}}
+
+
+def test_database_health_check_reports_connected(monkeypatch) -> None:
+    monkeypatch.setattr("app.api.health.check_database", lambda: None)
+
+    response = client.get("/api/health/database")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "data": {"status": "ok", "database": "connected"}
+    }

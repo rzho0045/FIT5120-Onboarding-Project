@@ -1,85 +1,123 @@
-"""Provide deterministic place search until a geocoding provider is connected.
+"""Place-service façade backed by real queries against the Supabase database.
 
-The service owns the fixture list rather than exposing fixture details to the API
-router. This keeps the HTTP contract unchanged when a real provider is introduced.
-Deterministic results also make local development and browser tests repeatable.
+Search and reverse-geocode both read the `locations` table populated by the
+data pipeline — 113 CBD pedestrian sensor locations, not a full address
+database. There is no geocoding provider configured (see
+GeocodingProvider), so results are limited to known sensor locations and
+their names, not arbitrary street addresses.
 """
 
 from __future__ import annotations
 
+import asyncio
 from typing import Optional
 
 from app.clients.geocoding_client import GeocodingProvider
+from app.core.database import connect
 from app.schemas.place import Place
+
+# Mirrors data-pipeline/config.py CBD_BBOX — the same box locations were
+# filtered to before loading. Duplicated because the backend and the data
+# pipeline are separate services; keep both in sync if the box changes.
+_CBD_BBOX = {
+    "lat_min": -37.8270,
+    "lat_max": -37.8030,
+    "lon_min": 144.9450,
+    "lon_max": 144.9800,
+}
+
+_SEARCH_LIMIT = 10
+
+
+def _within_supported_area(latitude: float, longitude: float) -> bool:
+    return (_CBD_BBOX["lat_min"] <= latitude <= _CBD_BBOX["lat_max"]
+            and _CBD_BBOX["lon_min"] <= longitude <= _CBD_BBOX["lon_max"])
+
+
+def _escape_like(text: str) -> str:
+    """Escape ILIKE wildcards so a literal % or _ in a search doesn't act as one."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _search_sync(pattern: str, limit: int) -> list[dict]:
+    # Synchronous psycopg, off the event loop via asyncio.to_thread — not
+    # psycopg's native async mode, which requires a SelectorEventLoop and
+    # breaks under Windows' default ProactorEventLoop (what uvicorn also
+    # uses here). Matches the connection style already used in
+    # data-pipeline/src/load.py.
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT location_id, location_name, latitude, longitude
+                FROM locations
+                WHERE location_name ILIKE %s ESCAPE '\\'
+                ORDER BY location_name
+                LIMIT %s
+                """,
+                (pattern, limit),
+            )
+            return cur.fetchall()
+
+
+def _nearest_sync(latitude: float, longitude: float) -> Optional[dict]:
+    with connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT location_id, location_name
+                FROM locations
+                ORDER BY geom <->
+                    ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
+                LIMIT 1
+                """,
+                (longitude, latitude),
+            )
+            return cur.fetchone()
 
 
 class PlaceService:
-    """Coordinate place operations through an optional provider boundary.
-
-    ``provider`` marks the production integration seam. It remains unused until the
-    team selects a geocoding source and defines credentials and quota handling.
-    """
     def __init__(self, provider: Optional[GeocodingProvider] = None) -> None:
         self._provider = provider
 
     async def search(self, query: str) -> list[Place]:
-        """Search deterministic Melbourne CBD fixtures for local integration."""
-        # These fixtures are intentionally distinct so an integration journey can
-        # select different origins and destinations without a database.
-        places = [
-            Place(
-                id="flinders",
-                name="Flinders Street Station",
-                address="Flinders St, Melbourne VIC 3000",
-                latitude=-37.8183,
-                longitude=144.9671,
-                withinSupportedArea=True,
-            ),
-            Place(
-                id="library",
-                name="State Library Victoria",
-                address="328 Swanston St, Melbourne VIC 3000",
-                latitude=-37.8098,
-                longitude=144.9652,
-                withinSupportedArea=True,
-            ),
-            Place(
-                id="central",
-                name="Melbourne Central",
-                address="Cnr La Trobe & Swanston St, Melbourne VIC 3000",
-                latitude=-37.8102,
-                longitude=144.9628,
-                withinSupportedArea=True,
-            ),
-            Place(
-                id="fed-square",
-                name="Federation Square",
-                address="Swanston St, Melbourne VIC 3000",
-                latitude=-37.8179,
-                longitude=144.9691,
-                withinSupportedArea=True,
-            ),
-        ]
-        # ``casefold`` provides stronger case-insensitive matching than ``lower``.
-        # FastAPI has already validated query length at the HTTP boundary.
-        normalised = query.strip().casefold()
+        """Match query against known CBD sensor location names."""
+        pattern = f"%{_escape_like(query)}%"
+        rows = await asyncio.to_thread(_search_sync, pattern, _SEARCH_LIMIT)
+
         return [
-            place
-            for place in places
-            if normalised in f"{place.name} {place.address}".casefold()
+            Place(
+                id=str(row["location_id"]),
+                name=row["location_name"],
+                # No geocoded street address exists for these sensor points;
+                # this is a descriptive placeholder, not a real address.
+                address=f"{row['location_name']}, Melbourne VIC 3000",
+                latitude=row["latitude"],
+                longitude=row["longitude"],
+                withinSupportedArea=True,  # every stored location was CBD-filtered on load
+            )
+            for row in rows
         ]
 
     async def reverse_geocode(self, latitude: float, longitude: float) -> Place:
-        """Echo valid coordinates in a clearly labelled integration result.
+        """Describe the given coordinates using the nearest known location's name."""
+        row = await asyncio.to_thread(_nearest_sync, latitude, longitude)
 
-        This exercises browser geolocation and the full HTTP contract even though
-        no provider is available to resolve a real address yet.
-        """
+        if row is None:
+            return Place(
+                id="unknown",
+                name="Unknown location",
+                address="Location data unavailable",
+                latitude=latitude,
+                longitude=longitude,
+                withinSupportedArea=_within_supported_area(latitude, longitude),
+            )
+
         return Place(
-            id="mock-location",
-            name="Mock Melbourne CBD location",
-            address="Provider not configured",
+            id=str(row["location_id"]),
+            name=row["location_name"],
+            address=f"Near {row['location_name']}, Melbourne VIC 3000",
             latitude=latitude,
             longitude=longitude,
-            withinSupportedArea=True,
+            withinSupportedArea=_within_supported_area(latitude, longitude),
         )

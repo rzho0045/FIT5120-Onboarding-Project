@@ -15,17 +15,22 @@ const searching = ref(false)
 const open = ref(false)
 const searchError = ref('')
 let searchTimer
+let searchSequence = 0
 
 // Debounce search requests so typing does not generate one request per keypress.
 watch(() => props.modelValue, (value) => {
   window.clearTimeout(searchTimer)
-  if (value.trim().length < 2) { suggestions.value = []; return }
+  const sequence = ++searchSequence
+  if (value.trim().length < 2) { suggestions.value = []; open.value = false; return }
   searchTimer = window.setTimeout(async () => {
     searching.value = true
     searchError.value = ''
     try {
-      suggestions.value = await searchLocations(value)
+      const results = await searchLocations(value)
+      if (sequence !== searchSequence) return
+      suggestions.value = results
       open.value = true
+      if (!results.length) searchError.value = 'No matching Melbourne CBD locations found.'
     } catch {
       suggestions.value = []
       open.value = false
@@ -35,6 +40,12 @@ watch(() => props.modelValue, (value) => {
     }
   }, 180)
 })
+
+function updateText(value) {
+  emit('update:modelValue', value)
+  // Coordinates from an earlier suggestion no longer describe edited text.
+  emit('select', null)
+}
 
 function selectPlace(place) {
   emit('update:modelValue', place.name)
@@ -58,7 +69,7 @@ onBeforeUnmount(() => window.clearTimeout(searchTimer))
           role="combobox"
           :aria-expanded="open && suggestions.length > 0"
           @focus="open = true"
-          @input="emit('update:modelValue', $event.target.value)"
+          @input="updateText($event.target.value)"
           @keydown.esc="open = false"
         />
       </span>
