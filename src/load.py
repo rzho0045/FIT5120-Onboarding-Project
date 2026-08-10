@@ -116,8 +116,24 @@ def load_batch(conn: psycopg.Connection, table: str, staging: str,
     return inserted
 
 
+def demo_slice(table: str, df: pd.DataFrame) -> pd.DataFrame:
+    """Keep a compact, functional dataset for small demo deployments."""
+    if table == "sensor_readings":
+        return (df.sort_values("recorded_at")
+                .groupby(["sensor_id", "reading_type"], as_index=False,
+                         group_keys=False)
+                .tail(24)
+                .reset_index(drop=True))
+    if table == "sensory_score":
+        return (df.sort_values("valid_from")
+                .groupby("location_id", as_index=False, group_keys=False)
+                .tail(168)
+                .reset_index(drop=True))
+    return df
+
+
 def load_table(conn: psycopg.Connection, table: str, filename: str,
-               conflict: str) -> psycopg.Connection:
+               conflict: str, demo: bool = False) -> psycopg.Connection:
     """
     Load one table in independently committed batches.
 
@@ -135,6 +151,8 @@ def load_table(conn: psycopg.Connection, table: str, filename: str,
         return conn
 
     df = pd.read_parquet(path)
+    if demo:
+        df = demo_slice(table, df)
     if df.empty:
         print(f"  {table:<18} SKIP — empty")
         return conn
@@ -269,6 +287,11 @@ def main() -> int:
                         help="create tables before loading")
     parser.add_argument("--verify", action="store_true",
                         help="run checks only, load nothing")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="load a compact recent window suitable for small hosted volumes",
+    )
     args = parser.parse_args()
 
     with get_conn() as conn:
@@ -278,7 +301,7 @@ def main() -> int:
         if not args.verify:
             print("Loading:")
             for table, filename, conflict in LOAD_PLAN:
-                conn = load_table(conn, table, filename, conflict)
+                conn = load_table(conn, table, filename, conflict, args.demo)
         verify(conn)
 
     print("\nDone.")
