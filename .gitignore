@@ -1,0 +1,29 @@
+# Data — never commit. Raw exports are tens of MB, derived files are
+# reproducible by running the pipeline, and GitHub rejects files over 100 MB.
+data/raw/*
+data/interim/*
+data/processed/*
+!data/raw/.gitkeep
+!data/interim/.gitkeep
+!data/processed/.gitkeep
+
+# Secrets. DATABASE_URL lives in the shell, never in a file — but if anyone
+# adds a .env later, this stops it reaching the repo.
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
