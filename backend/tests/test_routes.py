@@ -33,22 +33,29 @@ def test_route_plan_uses_contract_names_enums_and_geojson_order() -> None:
     # locations was CBD-filtered on load, so a nearest-neighbour match always
     # succeeds for CBD coordinates like these regardless of live data drift.
     assert data["sensoryDataStatus"] == "available"
-    route = data["routes"][0]
-    # Duration/distance/geometry are still Phase 1 mock fixtures (no routing
-    # provider yet — see routing_service.py), so these stay fixed values.
-    assert route["durationMinutes"] == 24
-    assert route["distanceMetres"] == 1800
-    assert route["geometry"]["coordinates"][0] == [144.9671, -37.8183]
-    # sensoryLoad/crowdExposure are real queries against current data now,
-    # so only their shape is stable, not a specific value.
+
+    # Everything below is now a genuine OpenRouteService + sensory_score
+    # query, not a fixture — real walking directions for a real Melbourne
+    # CBD trip, so only shape/sanity is stable, not exact values (verified
+    # 2026-08-10: this exact trip came back as 13-16 min, 1071-1306 m across
+    # 3 real distinct paths).
+    routes = data["routes"]
+    assert 1 <= len(routes) <= 3
+    assert {r["id"] for r in routes} <= {"calmest", "balanced", "fastest"}
+    assert sum(r["recommended"] for r in routes) == 1
+
+    route = routes[0]
+    assert 1 <= route["durationMinutes"] <= 120
+    assert 50 <= route["distanceMetres"] <= 10_000
     assert route["sensoryLoad"] in {"low", "moderate", "high"}
     assert route["crowdExposure"] in {"low", "moderate", "high"}
-    # All three mock route options currently share one real reading, since
-    # there's no per-route path to differentiate them by yet.
-    loads = {r["sensoryLoad"] for r in data["routes"]}
-    exposures = {r["crowdExposure"] for r in data["routes"]}
-    assert loads == {route["sensoryLoad"]}
-    assert exposures == {route["crowdExposure"]}
+
+    # ORS snaps the route start to the nearest walkable path, so it won't be
+    # the exact input coordinate — but it must be close (a few metres, not a
+    # different suburb). GeoJSON order is [lon, lat].
+    start_lon, start_lat = route["geometry"]["coordinates"][0]
+    assert abs(start_lon - 144.9671) < 0.005
+    assert abs(start_lat - (-37.8183)) < 0.005
 
 
 def test_route_conditions_match_contract_fields() -> None:

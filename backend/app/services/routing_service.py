@@ -1,17 +1,22 @@
-"""Phase 1 routing-service façade: mock route geometry, real sensory conditions.
+"""Routing-service façade: real walking routes, real sensory conditions.
 
-durationMinutes, distanceMetres, and route geometry/steps remain fixed
-Phase 1 fixtures — there is no approved routing provider (see
-RoutingProvider) and the Supabase database has pedestrian sensor points,
-not a street network, so genuine turn-by-turn walking directions cannot be
-computed from it yet.
+durationMinutes, distanceMetres, and route geometry/steps come from
+OpenRouteService (see app.clients.routing_client) — genuine turn-by-turn
+walking directions, with up to 3 real distinct alternative paths per
+request.
 
-sensoryLoad, crowdExposure, and sensoryDataStatus ARE real: they come from
-the nearest known sensor location's latest sensory_score reading, taken for
-both the origin and the destination. All three mock route options currently
-carry the SAME real reading — there is no real per-route path yet to give
-them genuinely different exposure, so pretending otherwise (as the old
-per-route low/moderate/high mock did) would be a fabricated distinction.
+sensoryLoad and crowdExposure are computed PER ROUTE by sampling real
+sensory_score readings at points along that route's own geometry, not just
+at the shared origin/destination — so routes that take genuinely different
+streets can now show genuinely different exposure, which a single
+origin/destination reading applied to every route (the previous approach,
+before a real routing provider existed) could never do.
+
+get_conditions() remains the exception: route_id has no persisted
+route-to-geometry mapping (see JourneyRepository/RouteRepository, still
+unimplemented Protocols), so it cannot look up a specific route's sampled
+exposure and falls back to the most recent reading city-wide. Fixing that
+needs route persistence, not a routing provider.
 """
 
 from __future__ import annotations
@@ -24,7 +29,11 @@ from typing import Optional
 import psycopg
 from psycopg.rows import dict_row
 
-from app.clients.routing_client import RoutingProvider
+from app.clients.routing_client import (
+    OpenRouteServiceProvider,
+    RoutingProvider,
+    WalkingRoute,
+)
 from app.schemas.common import CrowdLevel, SensoryDataStatus, SensoryLoad
 from app.schemas.route import (
     GeoJSONLineString,
@@ -60,23 +69,121 @@ def _bucket_label(score: float) -> str:
     return "low"
 
 
-def _nearest_reading_sync(latitude: float, longitude: float) -> Optional[dict]:
-    """Latest sensory_score row for the location nearest to (lat, lon)."""
-    with psycopg.connect(_dsn(), row_factory=dict_row) as conn:
+_MAX_SAMPLE_POINTS = 8
+
+
+def _evenly_sample(coordinates: list[tuple[float, float]], max_points: int) -> list[tuple[float, float]]:
+    """Pick up to max_points evenly spaced points along a route's geometry."""
+    if len(coordinates) <= max_points:
+        return coordinates
+    step = len(coordinates) / max_points
+    return [coordinates[int(i * step)] for i in range(max_points)]
+
+
+def _route_exposure_sync(coordinates: list[tuple[float, float]]) -> Optional[dict]:
+    """Real sensory exposure for one route: mean crowd/composite across
+    sample points along its actual geometry, not just its endpoints."""
+    sample = _evenly_sample(coordinates, _MAX_SAMPLE_POINTS)
+    readings = []
+    # prepare_threshold=None: this runs the same query up to _MAX_SAMPLE_POINTS
+    # times on one connection, which would otherwise trip psycopg3's automatic
+    # server-side prepared statements after 5 executions. Supabase's port-6543
+    # pooler is PgBouncer in transaction-pooling mode, which doesn't support
+    # prepared statements surviving across pooled backends — auto-preparing
+    # caused a real "DuplicatePreparedStatement" error, not a hypothetical one.
+    with psycopg.connect(_dsn(), row_factory=dict_row, prepare_threshold=None) as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                """
-                SELECT s.crowd_index, s.composite_score
-                FROM locations l
-                JOIN sensory_score s ON s.location_id = l.location_id
-                ORDER BY l.geom <->
-                    ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography,
-                    s.valid_from DESC
-                LIMIT 1
-                """,
-                (longitude, latitude),
+            for lon, lat in sample:
+                cur.execute(
+                    """
+                    SELECT s.crowd_index, s.composite_score
+                    FROM locations l
+                    JOIN sensory_score s ON s.location_id = l.location_id
+                    ORDER BY l.geom <->
+                        ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography,
+                        s.valid_from DESC
+                    LIMIT 1
+                    """,
+                    (lon, lat),
+                )
+                row = cur.fetchone()
+                if row:
+                    readings.append(row)
+
+    if not readings:
+        return None
+    return {
+        "crowd_index": sum(r["crowd_index"] for r in readings) / len(readings),
+        "composite_score": sum(r["composite_score"] for r in readings) / len(readings),
+    }
+
+
+_PRIORITY_TO_ID = {
+    "lowest-sensory-load": "calmest",
+    "shortest-time": "fastest",
+    "balanced": "balanced",
+}
+
+
+def _label_routes(
+    walking_routes: list[WalkingRoute], exposures: list[Optional[dict]], priority: str
+) -> list[RouteOption]:
+    """Assign calmest/fastest/balanced by REAL characteristics of each real
+    route, not by request order. calmest = least real sampled exposure;
+    fastest = least real duration; balanced = whichever real route is left.
+    `recommended` goes to whichever slot matches the request's routePriority.
+    """
+    n = len(walking_routes)
+    remaining = set(range(n))
+
+    calmest_idx = min(
+        remaining, key=lambda i: (exposures[i] or {}).get("composite_score", 1.0)
+    )
+    remaining.discard(calmest_idx)
+
+    fastest_idx = (
+        min(remaining, key=lambda i: walking_routes[i].duration_minutes)
+        if remaining else calmest_idx
+    )
+    remaining.discard(fastest_idx)
+
+    balanced_idx = next(iter(remaining), fastest_idx)
+
+    slots = [
+        ("calmest", "Calmest Route", calmest_idx),
+        ("balanced", "Balanced Route", balanced_idx),
+        ("fastest", "Fastest Route", fastest_idx),
+    ]
+    recommended_id = _PRIORITY_TO_ID.get(priority, "calmest")
+
+    options = []
+    for route_id, name, idx in slots:
+        route = walking_routes[idx]
+        exposure = exposures[idx]
+        if exposure is None:
+            sensory_load, crowd_exposure = SensoryLoad.LOW, CrowdLevel.LOW
+            summary = "Real OpenRouteService walking route; no sensory data along this path."
+        else:
+            sensory_load = SensoryLoad(_bucket_label(exposure["composite_score"]))
+            crowd_exposure = CrowdLevel(_bucket_label(exposure["crowd_index"]))
+            summary = (
+                f"Real OpenRouteService walking route; sensory conditions sampled "
+                f"from {min(_MAX_SAMPLE_POINTS, len(route.geometry.coordinates))} "
+                f"points along its path."
             )
-            return cur.fetchone()
+        options.append(RouteOption(
+            id=route_id,
+            name=name,
+            durationMinutes=route.duration_minutes,
+            distanceMetres=route.distance_metres,
+            sensoryLoad=sensory_load,
+            crowdExposure=crowd_exposure,
+            recommended=route_id == recommended_id,
+            summary=summary,
+            geometry=route.geometry,
+            steps=route.steps,
+        ))
+    return options
 
 
 def _latest_reading_sync() -> Optional[dict]:
@@ -99,28 +206,6 @@ def _latest_reading_sync() -> Optional[dict]:
                 """
             )
             return cur.fetchone()
-
-
-def _combine_readings(
-    *readings: Optional[dict],
-) -> tuple[SensoryLoad, CrowdLevel, SensoryDataStatus]:
-    """Combine origin/destination readings conservatively.
-
-    Takes the more sensorially loaded of the two ends, since that is the
-    worse direction to be wrong in for someone trying to avoid crowds and
-    noise (same principle as the data pipeline's live-count handling).
-    """
-    present = [r for r in readings if r is not None]
-    if not present:
-        return SensoryLoad.LOW, CrowdLevel.LOW, SensoryDataStatus.UNAVAILABLE
-
-    worst_composite = max(r["composite_score"] for r in present)
-    worst_crowd = max(r["crowd_index"] for r in present)
-    return (
-        SensoryLoad(_bucket_label(worst_composite)),
-        CrowdLevel(_bucket_label(worst_crowd)),
-        SensoryDataStatus.AVAILABLE,
-    )
 
 
 def build_mock_route_options(
@@ -200,33 +285,29 @@ def build_mock_route_options(
 
 class RoutingService:
     def __init__(self, provider: Optional[RoutingProvider] = None) -> None:
-        self._provider = provider
+        self._provider = provider or OpenRouteServiceProvider()
 
     async def plan(self, request: RoutePlanRequest) -> RoutePlanData:
-        """Mock route fixtures, carrying real sensory conditions."""
-        origin_reading, destination_reading = await asyncio.gather(
-            asyncio.to_thread(
-                _nearest_reading_sync,
-                request.origin.latitude,
-                request.origin.longitude,
-            ),
-            asyncio.to_thread(
-                _nearest_reading_sync,
-                request.destination.latitude,
-                request.destination.longitude,
-            ),
+        """Real walking routes (OpenRouteService) with real per-route sensory exposure."""
+        walking_routes = await self._provider.get_walking_routes(
+            request.origin, request.destination
         )
-        sensory_load, crowd_exposure, data_status = _combine_readings(
-            origin_reading, destination_reading
+        exposures = await asyncio.gather(*[
+            asyncio.to_thread(_route_exposure_sync, list(route.geometry.coordinates))
+            for route in walking_routes
+        ])
+
+        options = _label_routes(walking_routes, list(exposures), request.routePriority)
+        data_status = (
+            SensoryDataStatus.AVAILABLE if any(exposures)
+            else SensoryDataStatus.UNAVAILABLE
         )
 
         return RoutePlanData(
             journeyId="journey-phase-1",
             generatedAt=datetime.now(timezone.utc),
             sensoryDataStatus=data_status,
-            routes=build_mock_route_options(
-                request.origin, request.destination, sensory_load, crowd_exposure
-            ),
+            routes=options,
         )
 
     async def get_conditions(self, route_id: str) -> RouteConditions:
