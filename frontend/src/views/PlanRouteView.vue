@@ -127,20 +127,6 @@ async function planRoute() {
           compare calmer walking routes through Melbourne CBD.
         </p>
 
-        <div class="benefit-list" aria-label="Route planning benefits">
-          <article>
-            <span class="benefit-icon" aria-hidden="true">✓</span>
-            <div><strong>Crowd-aware</strong><small>Avoid busy pedestrian areas</small></div>
-          </article>
-          <article>
-            <span class="benefit-icon" aria-hidden="true">⌖</span>
-            <div><strong>Local context</strong><small>Designed for Melbourne CBD</small></div>
-          </article>
-          <article>
-            <span class="benefit-icon" aria-hidden="true">↻</span>
-            <div><strong>Live updates</strong><small>Respond to changing conditions</small></div>
-          </article>
-        </div>
       </section>
 
       <!-- The single-column form guides users through the journey in order. -->

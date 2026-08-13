@@ -57,11 +57,20 @@ function drawRoutes() {
   }
 
   const bounds = L.latLngBounds(Object.values(routeGeometry).flat())
-  if (bounds.isValid()) map.fitBounds(bounds, { padding: [36, 36] })
+  if (bounds.isValid()) map.fitBounds(bounds, { padding: [36, 36], animate: false })
 }
 
 onMounted(() => {
-  map = L.map(mapElement.value, { zoomControl: true }).setView([-37.8142, 144.9653], 15)
+  // Route views mount and unmount quickly during navigation. Disabling map
+  // transition animations prevents Leaflet animation frames from reading a
+  // pane that Vue has already removed during a page transition.
+  map = L.map(mapElement.value, {
+    zoomControl: true,
+    zoomAnimation: false,
+    fadeAnimation: false,
+    markerZoomAnimation: false,
+    inertia: false,
+  }).setView([-37.8142, 144.9653], 15)
   const tileUrl = import.meta.env.VITE_MAP_TILE_URL || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'
   L.tileLayer(tileUrl, { attribution: '&copy; OpenStreetMap contributors', maxZoom: 19 }).addTo(map)
 
@@ -73,7 +82,14 @@ onMounted(() => {
 })
 
 watch(() => [props.selectedRouteId, props.routes], drawRoutes, { deep: true })
-onBeforeUnmount(() => map?.remove())
+onBeforeUnmount(() => {
+  if (!map) return
+  map.stop()
+  routeLayer?.clearLayers()
+  map.remove()
+  routeLayer = undefined
+  map = undefined
+})
 </script>
 
 <template>

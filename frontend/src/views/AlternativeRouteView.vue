@@ -200,7 +200,7 @@ function cancelDecision() {
 /* Page shell and introductory content                                        */
 /* -------------------------------------------------------------------------- */
 .alternative-page { min-height: 100vh; background: radial-gradient(circle at 92% 7%, rgba(151,200,192,.26), transparent 27rem), #f5f8f7; }
-.alternative-flow { width: min(100% - 40px, 820px); margin-inline: auto; padding: 50px 0 90px; }
+.alternative-flow { width: 100%; margin-inline: auto; padding: 50px clamp(24px, 4vw, 72px) 90px; }
 .alternative-intro { text-align: center; }
 .back-link { display: flex; align-items: center; gap: 7px; width: fit-content; margin-bottom: 30px; color: var(--green); font-size: 11px; font-weight: 700; text-decoration: none; }
 .alternative-intro h1 { margin: 18px 0 0; font-family: 'Manrope', sans-serif; font-size: clamp(35px,6vw,50px); line-height: 1.1; letter-spacing: -.045em; }
@@ -293,7 +293,7 @@ function cancelDecision() {
 
 /* Preserve the same readable single-column order on small screens. */
 @media (max-width: 680px) {
-  .alternative-flow { width: min(100% - 28px,820px); padding: 38px 0 60px; }
+  .alternative-flow { width: 100%; padding: 38px 14px 60px; }
   .alternative-switcher button { font-size: 9px; }
   .section-heading-row > span { display: none; }
   .comparison-card { padding: 19px; }

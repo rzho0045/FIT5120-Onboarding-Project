@@ -16,10 +16,17 @@ const open = ref(false)
 const searchError = ref('')
 let searchTimer
 let searchSequence = 0
+let selectingSuggestion = false
 
 // Debounce search requests so typing does not generate one request per keypress.
 watch(() => props.modelValue, (value) => {
   window.clearTimeout(searchTimer)
+  // Selecting a suggestion updates the visible text too. That update is not a
+  // new search and must not reopen the dropdown or replace the chosen place.
+  if (selectingSuggestion) {
+    selectingSuggestion = false
+    return
+  }
   const sequence = ++searchSequence
   if (value.trim().length < 2) { suggestions.value = []; open.value = false; return }
   searchTimer = window.setTimeout(async () => {
@@ -48,9 +55,15 @@ function updateText(value) {
 }
 
 function selectPlace(place) {
+  window.clearTimeout(searchTimer)
+  searchSequence += 1
+  selectingSuggestion = true
+  suggestions.value = []
+  searchError.value = ''
+  searching.value = false
+  open.value = false
   emit('update:modelValue', place.name)
   emit('select', place)
-  open.value = false
 }
 
 onBeforeUnmount(() => window.clearTimeout(searchTimer))
@@ -77,7 +90,12 @@ onBeforeUnmount(() => window.clearTimeout(searchTimer))
     </label>
     <ul v-if="open && suggestions.length" class="suggestions" role="listbox">
       <li v-for="place in suggestions" :key="place.id">
-        <button type="button" @click="selectPlace(place)"><strong>{{ place.name }}</strong><small>{{ place.address }}</small></button>
+        <button
+          type="button"
+          @pointerdown.prevent="selectPlace(place)"
+          @keydown.enter.prevent="selectPlace(place)"
+          @keydown.space.prevent="selectPlace(place)"
+        ><strong>{{ place.name }}</strong><small>{{ place.address }}</small></button>
       </li>
     </ul>
     <p v-if="searchError" class="search-error" role="status">{{ searchError }}</p>

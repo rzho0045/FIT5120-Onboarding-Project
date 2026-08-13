@@ -87,6 +87,8 @@ async function beginNavigation() {
     </AppHeader>
 
     <div class="results-flow">
+      <div class="results-layout">
+        <div class="results-content">
       <!-- Page heading establishes the journey and provides a clear back action. -->
       <section class="results-intro" aria-labelledby="results-title">
         <button class="back-button" type="button" @click="router.push('/plan')">
@@ -97,8 +99,6 @@ async function beginNavigation() {
         <p>{{ journeyStore.startingPoint }} <span aria-hidden="true">→</span> {{ journeyStore.destination }}</p>
       </section>
 
-      <!-- The full-width map comes before route cards in the single-column flow. -->
-      <SensoryRouteMap :routes="routes" :selected-route-id="selectedRouteId" />
       <section v-if="false" class="route-map" aria-label="Legacy simplified map">
         <div class="map-grid" aria-hidden="true"></div>
         <div class="busy-area" aria-hidden="true"></div>
@@ -201,6 +201,12 @@ async function beginNavigation() {
         </div>
         <button class="start-navigation-link" type="button" @click="beginNavigation">Start Navigation <span aria-hidden="true">→</span></button>
       </section>
+        </div>
+
+        <aside class="results-map" aria-label="Route map">
+          <SensoryRouteMap :routes="routes" :selected-route-id="selectedRouteId" />
+        </aside>
+      </div>
     </div>
 
     <!-- Route details use a modal so supporting information does not disrupt flow. -->
@@ -226,16 +232,20 @@ async function beginNavigation() {
 /* Results page shell and header actions                                      */
 /* -------------------------------------------------------------------------- */
 .results-page { min-height: 100vh; background: radial-gradient(circle at 92% 6%, rgba(151, 200, 192, 0.26), transparent 27rem), #f5f8f7; }
-.results-flow { width: min(100% - 40px, 820px); margin-inline: auto; padding: 50px 0 90px; }
+.results-flow { width: 100%; margin-inline: auto; padding: 32px clamp(24px, 3vw, 56px) 56px; }
+.results-layout { display: grid; grid-template-columns: minmax(360px, 36%) minmax(0, 64%); gap: clamp(22px, 3vw, 48px); align-items: start; }
+.results-content { min-width: 0; }
+.results-map { position: sticky; top: 100px; min-width: 0; }
+.results-map :deep(.sensory-map) { height: calc(100vh - 132px); min-height: 620px; margin: 0; border-radius: 24px; }
 .refresh-button, .back-button { display: inline-flex; align-items: center; gap: 7px; border: 0; color: var(--green); background: transparent; font-size: 12px; font-weight: 700; }
 .refresh-button { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #f8fbfa; }
 
 /* -------------------------------------------------------------------------- */
 /* Journey heading                                                            */
 /* -------------------------------------------------------------------------- */
-.results-intro { text-align: center; }
+.results-intro { text-align: left; }
 .back-button { display: flex; margin: 0 auto 30px 0; padding: 6px 0; }
-.results-intro h1 { max-width: 680px; margin: 18px auto 0; font-family: 'Manrope', sans-serif; font-size: clamp(34px, 6vw, 50px); line-height: 1.1; letter-spacing: -0.045em; }
+.results-intro h1 { max-width: 680px; margin: 18px 0 0; font-family: 'Manrope', sans-serif; font-size: clamp(34px, 4vw, 50px); line-height: 1.1; letter-spacing: -0.045em; }
 .results-intro > p { margin: 15px 0 0; color: var(--muted); font-size: 14px; font-weight: 600; }
 .results-intro > p span { margin: 0 8px; color: var(--green); }
 
@@ -336,7 +346,7 @@ async function beginNavigation() {
 
 /* Collapse supporting content while preserving the one-column page order. */
 @media (max-width: 680px) {
-  .results-flow { width: min(100% - 28px, 820px); padding: 38px 0 60px; }
+  .results-flow { width: 100%; padding: 38px 14px 60px; }
   .refresh-button { width: 40px; height: 40px; justify-content: center; overflow: hidden; white-space: nowrap; font-size: 0; }
   .refresh-button span { font-size: 18px; }
   .route-map { height: 310px; border-radius: 20px; }
@@ -352,5 +362,15 @@ async function beginNavigation() {
   .detail-modal { padding: 27px 22px; }
   .navigation-cta { align-items: stretch; flex-direction: column; }
   .start-navigation-link { justify-content: center; }
+}
+
+@media (max-width: 1100px) {
+  .results-layout { grid-template-columns: 1fr; }
+  .results-map { position: static; grid-row: 1; }
+  .results-map :deep(.sensory-map) { height: 480px; min-height: 0; }
+}
+
+@media (max-width: 680px) {
+  .results-map :deep(.sensory-map) { height: 330px; }
 }
 </style>

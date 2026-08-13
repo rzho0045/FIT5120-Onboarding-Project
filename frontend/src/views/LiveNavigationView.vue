@@ -114,6 +114,8 @@ async function endNavigation() {
     </AppHeader>
 
     <div v-if="navigation" class="navigation-flow">
+      <div class="navigation-layout">
+        <div class="navigation-content">
       <!-- Current instruction is deliberately first in the vertical walking flow. -->
       <section class="instruction-card" aria-labelledby="instruction-title">
         <span class="turn-icon" aria-hidden="true">↗</span>
@@ -129,8 +131,6 @@ async function endNavigation() {
         </div>
       </section>
 
-      <!-- The map follows the instruction and uses scalable mock SVG geometry. -->
-      <SensoryRouteMap mode="navigation" :routes="activeMapRoutes" :selected-route-id="navigation.selectedRouteId" />
       <section v-if="false" class="live-map" aria-label="Legacy live route map">
         <div class="live-map-content" :style="mapTransform">
           <div class="navigation-grid" aria-hidden="true"></div>
@@ -191,6 +191,12 @@ async function endNavigation() {
       </section>
 
       <FeedbackToast :message="feedback" />
+        </div>
+
+        <aside class="navigation-map" aria-label="Live navigation map">
+          <SensoryRouteMap mode="navigation" :routes="activeMapRoutes" :selected-route-id="navigation.selectedRouteId" />
+        </aside>
+      </div>
     </div>
 
     <!-- Crowd alerts require confirmation and never change the route automatically. -->
@@ -232,7 +238,11 @@ async function endNavigation() {
 /* Navigation page shell and header                                           */
 /* -------------------------------------------------------------------------- */
 .navigation-page { min-height: 100vh; background: radial-gradient(circle at 8% 8%, rgba(151,200,192,.27), transparent 26rem), #f5f8f7; }
-.navigation-flow { width: min(100% - 40px, 820px); margin-inline: auto; padding: 46px 0 90px; }
+.navigation-flow { width: 100%; margin-inline: auto; padding: 32px clamp(24px, 3vw, 56px) 56px; }
+.navigation-layout { display: grid; grid-template-columns: minmax(360px, 36%) minmax(0, 64%); gap: clamp(22px, 3vw, 48px); align-items: start; }
+.navigation-content { min-width: 0; }
+.navigation-map { position: sticky; top: 100px; min-width: 0; }
+.navigation-map :deep(.sensory-map) { height: calc(100vh - 132px); min-height: 620px; margin: 0; border-radius: 24px; }
 .navigation-brand { color: white; background: var(--green); }
 .end-header-button { min-height: 40px; display: inline-flex; align-items: center; gap: 7px; padding: 0 13px; border: 1px solid var(--line); border-radius: 12px; color: #45645f; background: #f9fbfa; font-size: 11px; font-weight: 700; }
 .end-header-button span { font-size: 18px; font-weight: 400; }
@@ -325,7 +335,7 @@ async function endNavigation() {
 
 /* Keep all navigation content in one readable column on small screens. */
 @media (max-width: 680px) {
-  .navigation-flow { width: min(100% - 28px, 820px); padding: 32px 0 60px; }
+  .navigation-flow { width: 100%; padding: 32px 14px 60px; }
   .end-header-button { width: 40px; justify-content: center; padding: 0; font-size: 0; }
   .end-header-button span { font-size: 20px; }
   .instruction-card { gap: 14px; padding: 21px; }
@@ -339,5 +349,15 @@ async function endNavigation() {
   .overview-card dl { grid-template-columns: 1fr; }
   .dialog-actions { grid-template-columns: 1fr; }
   .navigation-feedback { width: calc(100% - 32px); text-align: center; white-space: normal; }
+}
+
+@media (max-width: 1100px) {
+  .navigation-layout { grid-template-columns: 1fr; }
+  .navigation-map { position: static; grid-row: 1; }
+  .navigation-map :deep(.sensory-map) { height: 480px; min-height: 0; }
+}
+
+@media (max-width: 680px) {
+  .navigation-map :deep(.sensory-map) { height: 330px; }
 }
 </style>
